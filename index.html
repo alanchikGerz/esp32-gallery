@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090d18">
+<title>ESP32 Gallery</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:22px;
+ background:#090d18;color:#f5f7fc;
+ font-family:Arial,sans-serif;
+}
+.wrap{max-width:1180px;margin:auto}
+header{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:12px;margin-bottom:30px
+}
+h1{font-size:28px;letter-spacing:-1px}
+.live{
+ color:#53e0a0;background:#153329;
+ padding:10px 14px;border-radius:30px;
+ font-size:12px
+}
+.hero{
+ padding:35px;border-radius:25px;
+ background:linear-gradient(120deg,#26365e,#142d39);
+ margin-bottom:28px
+}
+.hero small{color:#aab8ff;letter-spacing:3px}
+.hero h2{font-size:40px;margin:15px 0}
+.hero p{color:#c3cede;line-height:1.6}
+.toolbar{
+ display:flex;justify-content:space-between;
+ align-items:center;margin:25px 0 15px
+}
+#count{color:#9aa7bd;font-size:13px}
+#gallery{
+ display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+ gap:16px
+}
+.card{
+ background:#202633;border:1px solid #30394c;
+ border-radius:17px;overflow:hidden
+}
+.photo{
+ width:100%;aspect-ratio:4/3;
+ object-fit:cover;display:block;cursor:pointer
+}
+.card-body{padding:12px}
+.date{font-size:12px;color:#9aa7bd;margin-bottom:12px}
+.actions{display:flex;gap:8px}
+.btn{
+ flex:1;padding:11px 8px;border-radius:10px;
+ border:0;background:#303c55;color:white;
+ text-align:center;text-decoration:none;
+ font-size:12px;font-weight:bold;cursor:pointer
+}
+.btn.primary{
+ background:linear-gradient(120deg,#a8b4ff,#79e3c2);
+ color:#101526
+}
+.message{
+ grid-column:1/-1;text-align:center;
+ padding:40px;color:#aab2bd;
+ border:1px dashed #38445a;border-radius:16px
+}
+footer{text-align:center;color:#68758c;padding:30px;font-size:11px}
+.viewer{
+ display:none;position:fixed;inset:0;z-index:10;
+ background:#050811f2;align-items:center;
+ justify-content:center;padding:20px
+}
+.viewer.open{display:flex}
+.viewer-inner{max-width:1100px;text-align:center}
+.viewer img{max-width:100%;max-height:75vh;object-fit:contain}
+.close{
+ position:fixed;right:20px;top:15px;
+ font-size:30px;background:none;color:white;
+ border:0;cursor:pointer
+}
+@media(max-width:600px){
+ body{padding:12px}
+ .hero{padding:22px}
+ .hero h2{font-size:30px}
+ #gallery{grid-template-columns:1fr 1fr;gap:10px}
+ .card-body{padding:9px}
+ .btn{font-size:10px}
+}
+@media(max-width:380px){
+ #gallery{grid-template-columns:1fr}
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<header>
+ <h1>◉ ESP32 Gallery</h1>
+ <div class="live">● ONLINE</div>
+</header>
+
+<section class="hero">
+ <small>REMOTE CAMERA · LIVE ARCHIVE</small>
+ <h2>Фотографии<br>из любой точки.</h2>
+ <p>Все снимки с твоей ESP32-CAM в одном месте.
+ Новые фотографии появляются автоматически.</p>
+</section>
+
+<div class="toolbar">
+ <h3>Последние снимки</h3>
+ <span id="count">Загрузка...</span>
+</div>
+
+<section id="gallery">
+ <div class="message">Подключение к хранилищу...</div>
+</section>
+
+<footer>ESP32 CAMERA GALLERY · AUTO UPDATE</footer>
+</div>
+
+<div class="viewer" id="viewer">
+ <button class="close" onclick="closeViewer()">×</button>
+ <div class="viewer-inner">
+  <img id="viewerImage" alt="Фото камеры">
+  <p>
+   <a id="viewerDownload" class="btn primary"
+      href="#" download="esp32-photo.jpg">↓ Сохранить фото</a>
+  </p>
+  <p style="font-size:12px;color:#aaa">
+   На iPhone можно открыть фото и удерживать его,
+   чтобы сохранить в приложение «Фото».
+  </p>
+ </div>
+</div>
+
+<script>
+const SUPABASE_URL =
+ "https://sbvlireeablifeuhrmgz.supabase.co";
+
+const SUPABASE_KEY =
+ "sb_publishable_9ZkzwVhRS391vf5_gfiKDg_NKe3Hvse";
+
+const BUCKET = "esp32cam";
+
+function photoUrl(name){
+ return SUPABASE_URL+
+ "/storage/v1/object/public/"+BUCKET+"/"+
+ name.split("/").map(encodeURIComponent).join("/");
+}
+
+function openViewer(url,name){
+ document.getElementById("viewerImage").src=url;
+ const link=document.getElementById("viewerDownload");
+ link.href=url;
+ link.download=name.split("/").pop()||"esp32-photo.jpg";
+ document.getElementById("viewer").classList.add("open");
+}
+
+function closeViewer(){
+ document.getElementById("viewer").classList.remove("open");
+ document.getElementById("viewerImage").src="";
+}
+
+async function loadPhotos(){
+ const gallery=document.getElementById("gallery");
+ const count=document.getElementById("count");
+
+ try{
+  const response=await fetch(
+   SUPABASE_URL+"/storage/v1/object/list/"+BUCKET,
+   {
+    method:"POST",
+    headers:{
+     "apikey":SUPABASE_KEY,
+     "Authorization":"Bearer "+SUPABASE_KEY,
+     "Content-Type":"application/json"
+    },
+    body:JSON.stringify({
+     limit:300,
+     offset:0,
+     sortBy:{column:"created_at",order:"desc"}
+    })
+   }
+  );
+
+  if(!response.ok) throw new Error("Storage error");
+
+  const files=await response.json();
+
+  const photos=files
+   .filter(f=>f.name&&/\.(jpg|jpeg|png|webp)$/i.test(f.name))
+   .sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0))
+   .slice(0,300);
+
+  gallery.replaceChildren();
+  count.textContent=photos.length+" фото";
+
+  if(!photos.length){
+   gallery.innerHTML=
+    '<div class="message">Фотографий пока нет</div>';
+   return;
+  }
+
+  photos.forEach(file=>{
+   const url=photoUrl(file.name);
+
+   const card=document.createElement("article");
+   card.className="card";
+
+   const img=document.createElement("img");
+   img.className="photo";
+   img.src=url;
+   img.loading="lazy";
+   img.alt="Фото ESP32-CAM";
+   img.onclick=()=>openViewer(url,file.name);
+
+   const body=document.createElement("div");
+   body.className="card-body";
+
+   const date=document.createElement("div");
+   date.className="date";
+   date.textContent=file.created_at
+    ?new Date(file.created_at).toLocaleString("ru-RU")
+    :"Дата неизвестна";
+
+   const actions=document.createElement("div");
+   actions.className="actions";
+
+   const view=document.createElement("button");
+   view.className="btn";
+   view.textContent="↗ Открыть";
+   view.onclick=()=>openViewer(url,file.name);
+
+   const save=document.createElement("a");
+   save.className="btn primary";
+   save.textContent="↓ Сохранить";
+   save.href=url;
+   save.target="_blank";
+   save.rel="noopener";
+   save.download=file.name.split("/").pop();
+
+   actions.append(view,save);
+   body.append(date,actions);
+   card.append(img,body);
+   gallery.append(card);
+  });
+
+ }catch(error){
+  count.textContent="Ошибка";
+  gallery.innerHTML=
+   '<div class="message">Не удалось загрузить фото. Проверь ключ и настройки Storage.</div>';
+  console.error(error);
+ }
+}
+
+loadPhotos();
+setInterval(loadPhotos,15000);
+</script>
+</body>
+</html>
